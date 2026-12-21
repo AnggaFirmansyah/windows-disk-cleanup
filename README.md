@@ -4,8 +4,6 @@ An Agent Skill (compatible with [`npx skills`](https://github.com/vercel-labs/sk
 
 ## Install
 
-Once pushed to GitHub:
-
 ```bash
 # Install into your agent(s)
 npx skills add https://github.com/AnggaFirmansyah/windows-disk-cleanup
