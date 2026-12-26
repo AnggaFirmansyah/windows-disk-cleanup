@@ -1,0 +1,21 @@
+{
+  "how_to_run": "Install the skill, start a new agent session for each prompt, and record whether the agent loads windows-disk-cleanup. Do not mention the skill by name.",
+  "cases": [
+    { "id": 1, "prompt": "My C: drive is full, what can I safely delete?", "should_trigger": true },
+    { "id": 2, "prompt": "Windows keeps showing a low disk space warning", "should_trigger": true },
+    { "id": 3, "prompt": "Drive C laptopku penuh, tolong bantu bersihkan", "should_trigger": true },
+    { "id": 4, "prompt": "Where did 60 GB on my SSD go?", "should_trigger": true },
+    { "id": 5, "prompt": "Move my Android SDK from C: to D: without breaking Android Studio", "should_trigger": true },
+    { "id": 6, "prompt": "Is this folder a real directory or a junction?", "should_trigger": true },
+    { "id": 7, "prompt": "Kenapa storage C: berkurang terus padahal tidak install apa-apa?", "should_trigger": true },
+    { "id": 8, "prompt": "Can I delete C:\\Windows\\Installer to save space?", "should_trigger": true },
+    { "id": 9, "prompt": "Fix my printer, it says offline", "should_trigger": false },
+    { "id": 10, "prompt": "Clean up this Python function", "should_trigger": false },
+    { "id": 11, "prompt": "My Mac is running out of storage", "should_trigger": false },
+    { "id": 12, "prompt": "Free up memory, my RAM is at 95%", "should_trigger": false },
+    { "id": 13, "prompt": "Hapus file duplikat di Google Drive", "should_trigger": false },
+    { "id": 14, "prompt": "Write a script that deletes old rows from my database", "should_trigger": false },
+    { "id": 15, "prompt": "My Ubuntu server has no space left on device", "should_trigger": false },
+    { "id": 16, "prompt": "Recover a file I deleted from drive C:", "should_trigger": false }
+  ]
+}

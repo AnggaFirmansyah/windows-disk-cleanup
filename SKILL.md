@@ -5,7 +5,7 @@ license: MIT
 compatibility: Windows 10/11 with PowerShell 5.1+ (uses built-in robocopy, fsutil, Get-PSDrive, Get-Volume, DISM, pnputil)
 metadata:
   author: community
-  version: "1.0.0"
+  version: "2.0.0"
 ---
 
 # Windows Disk Cleanup
@@ -90,15 +90,31 @@ Work through `references/cleanup-targets.md`. Measure each candidate with `roboc
 
 ### 6. Execute and Verify
 
-Write one path per line in a temp targets file (`#` comments allowed), preview with `-DryRun`, then run `scripts/reclaim.ps1`:
+Write one full path per line in a temp targets file (`#` comments allowed). Preview it, show the user the exact list and sizes, and add `-Apply` only after they agree to that list:
 
 ```powershell
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/reclaim.ps1 -ListFile targets.txt -DryRun
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/reclaim.ps1 -ListFile targets.txt -KillProcess chrome,Discord
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/reclaim.ps1 -ListFile targets.txt -Json
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/reclaim.ps1 -ListFile targets.txt -Json -Apply
 ```
 
-- `reclaim.ps1` deletes **contents** while keeping each target folder intact, skips locked files, skips `\Temp` while `msiexec`/`TiWorker`/`TrustedInstaller`/`setup` are running (unless `-Force`), refuses direct junctions/reparse points and protected OS roots (`C:\Windows\Installer`, `C:\Windows\WinSxS`, `DriverStore`, drive roots), and prints per-item `had / freed / left` plus the `Get-PSDrive` / `Get-Volume` delta.
-- Report leftovers honestly as locked files, never as freed.
+- **Nothing is deleted without `-Apply`.** The script deletes the *contents* of each target and keeps the folder.
+- `-KillProcess chrome` closes an app politely before cleaning. It never forces an app to close. Ask the user first, because they may have unsaved work.
+- The input and output format is in `schemas/reclaim.tool.json`. `status` is `ok` (exit 0), `invalid_input` (exit 1, nothing touched), or `partial` (exit 2).
+- Report `freed_mb` per folder and `delta_mb` per drive. Never report `had_mb` as space that was freed.
+
+Read the `code` of every target and act on it:
+
+| Code | Meaning | What to do |
+|---|---|---|
+| `PREVIEW`, `CLEANED` | Worked | Report the numbers |
+| `FILES_LOCKED` | An app is using some files | Ask the user to close it, then retry once |
+| `INSTALLER_ACTIVE` | An installer is running | Wait, then retry once |
+| `SIZE_UNKNOWN` | The folder could not be read | Say it needs elevation. Never report it as zero |
+| `NOT_FOUND`, `INVALID_PATH` | Wrong path | Fix the path. Do not guess a similar one |
+| `LINK_PATH` | The path goes through a link | Check the real location with the user first |
+| `PROTECTED_PATH` | System or personal folder | Stop. Do not look for a way around it |
+
+Retry only when `retryable` is `true`, and only once. If the same code comes back, stop and explain it to the user.
 
 ### 7. Relocate Large Active Trees Durably
 
@@ -115,8 +131,9 @@ The script enforces the safe order:
 1. Refuse if the source is missing, a root, or already a link; refuse if the destination is non-empty or nested inside the source.
 2. Copy with `robocopy /E /XJ /R:1 /W:1` and abort if exit code >= 8.
 3. Verify bytes within 0.5 MB **and** exact file count (aborting if source count is 0).
-4. Delete the source; if any file is locked, roll back the destination copy and exit without leaving split state.
+4. Rename the source. If a file is in use, Windows refuses the rename, so the script stops with the source still complete.
 5. Create the NTFS junction (`New-Item -ItemType Junction`, no admin required) and verify read-through via `fsutil` and `-Probe`.
+6. Delete the renamed source only after the junction works.
 
 **Installed Electron apps:** relocate all three trees as separate junctions — `%LOCALAPPDATA%\Programs\<app>`, `%APPDATA%\<app>`, and `~\<app>`. Keep the program folder as a sibling of its data (e.g. `D:\<App>\app` alongside `D:\<App>\repos`) so uninstalling removes only the app. Registry uninstall entries and shortcuts keep resolving through the links. Delete `%LOCALAPPDATA%\<app>-updater` rather than relocating it (pure downloaded payload).
 
@@ -143,5 +160,8 @@ The script enforces the safe order:
 
 - `references/cleanup-targets.md` — prioritized Windows audit targets, verdicts, elevation requirements, multi-volume categories, and verification commands.
 - `scripts/scan-space.ps1` — fast junction-aware scanner using `robocopy /L /S /XJ`, `Get-Volume` percent free, `fsutil` link resolution, and optional big-file sweep.
-- `scripts/reclaim.ps1` — safe reclaim executor with `-DryRun`, `-ListFile`, graceful process shutdown, installer guard, junction/OS-root blocklist, and before/after drive delta.
-- `scripts/move-junction.ps1` — verified cross-volume relocator: copy, byte + file-count parity check, source removal with rollback on lock, NTFS junction creation, and probe verification.
+- `scripts/reclaim.ps1` — previews by default, cleans with `-Apply`, and reports the result per folder and per drive, as text or `-Json`.
+- `scripts/move-junction.ps1` — verified cross-volume relocator: copy, byte + file-count check, rename, junction, probe, then removal of the old copy.
+- `scripts/guards.ps1` — the path rules shared by both scripts.
+- `schemas/reclaim.tool.json` — input and output schema for `reclaim.ps1`.
+- `tests/run-tests.ps1` — automated tests. `evals/trigger-cases.json` — prompts that should and should not load this skill.

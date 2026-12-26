@@ -1,0 +1,38 @@
+# Local cleanup lists, scan logs, and transcripts (may contain local usernames/paths)
+targets.txt
+*.targets.txt
+scan-report*.txt
+transcript*.txt
+*.log
+*.clixml
+
+# Temporary working artifacts & move-junction backup folders
+*.moving-*
+rc-nulltarget-*
+wdc-test-*
+wdc-sim-*
+*.tmp
+*.bak
+*.orig
+
+# Packaged skill archives
+*.skill
+*.zip
+
+# Secrets & local environment files
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+
+# OS & editor files
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
