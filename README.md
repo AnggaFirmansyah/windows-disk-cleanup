@@ -4,6 +4,18 @@ An Agent Skill (compatible with [`npx skills`](https://github.com/vercel-labs/sk
 
 ## Demo
 
+### Agent Chat Workflow
+
+Ask your coding agent naturally (no need to mention the skill name) — it runs a read-only audit and preview first, reports measured sizes per tier, and waits for approval before deleting anything:
+
+![Prompt triggering windows-disk-cleanup read-only audit](images/chat-demo.png)
+
+![Measured disk baseline with junction detection and access-denied gap reporting](images/chat-demo-baseline.png)
+
+![Ranked tiered cleanup plan with measured sizes, verdicts, and consequences](images/chat-demo-plan.png)
+
+### Under the Hood: CLI Preview, Path Guards, JSON Output & Tests
+
 ![windows-disk-cleanup v2.0.0 demo showing safe preview mode, path traversal guards, JSON output, and 54/54 passing tests](images/demo.png)
 
 ## Install
@@ -77,7 +89,11 @@ The tests need no extra modules. They create a temporary sandbox, and GitHub Act
 ├── .github/workflows/test.yml
 ├── .gitignore
 ├── evals/trigger-cases.json
-├── images/demo.png
+├── images/
+│   ├── chat-demo.png
+│   ├── chat-demo-baseline.png
+│   ├── chat-demo-plan.png
+│   └── demo.png
 ├── references/cleanup-targets.md
 ├── schemas/reclaim.tool.json
 ├── scripts/
