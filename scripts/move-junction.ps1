@@ -4,7 +4,7 @@ param(
   [string]$Probe
 )
 # Relocate a directory to another volume and leave an NTFS junction at the original path.
-# Safe order: validate -> copy -> verify bytes AND file count -> delete source -> junction -> probe.
+# Safe order: validate -> copy -> verify bytes AND file count -> rename source -> junction -> probe -> delete the renamed source.
 # Junctions require no elevation. Quit the owning app first so open handles do not block removal.
 #
 # Usage:
@@ -14,8 +14,12 @@ param(
 #     -Probe 'MyApp.exe'
 
 $ErrorActionPreference = 'SilentlyContinue'
-$Src = $Src.TrimEnd('\')
-$Dst = $Dst.TrimEnd('\')
+. (Join-Path $PSScriptRoot 'guards.ps1')
+$srcClean = ConvertTo-CleanPath $Src
+$dstClean = ConvertTo-CleanPath $Dst
+if (-not $srcClean -or -not $dstClean) { 'ABORT: use full local paths such as C:\Folder'; exit 1 }
+$Src = $srcClean.TrimEnd('\')
+$Dst = $dstClean.TrimEnd('\')
 $nullt = Join-Path $env:TEMP ('rc-nulltarget-' + $PID)
 New-Item -ItemType Directory -Path $nullt -Force | Out-Null
 
@@ -54,6 +58,9 @@ try {
   "=== $Src -> $Dst ==="
   if ($Src -match '^[A-Za-z]:$' -or $Dst -match '^[A-Za-z]:$') {
     'ABORT: refusing to relocate a drive root'; exit 1
+  }
+  if ($Src -match '^[A-Za-z]:\\(Windows|Users(\\[^\\]+)?|ProgramData|Program Files( \(x86\))?)$' -or $Src -match '^[A-Za-z]:\\Windows\\') {
+    'ABORT: refusing to relocate a system or whole profile folder'; exit 1
   }
   if ($Dst.StartsWith($Src + '\', [StringComparison]::OrdinalIgnoreCase) -or $Dst -ieq $Src) {
     'ABORT: destination cannot be the same as or inside the source'; exit 1
@@ -95,24 +102,28 @@ try {
   }
   'verified: bytes and file count match'
 
-  Remove-Item -LiteralPath $Src -Recurse -Force -EA SilentlyContinue
-  if (Test-Path -LiteralPath $Src) {
-    $left = Get-RcStat $Src
-    if ($left) {
-      'SOURCE LOCKED: {0:N2} MB in {1} files remain - a process is holding them.' -f $left.MB, $left.Files
-    } else {
-      'SOURCE LOCKED: could not remove source directory.'
-    }
-    'Rolling back the destination copy to avoid split state.'
-    Remove-Item -LiteralPath $Dst -Recurse -Force -EA SilentlyContinue
-    'Rolled back. Quit the owning app and re-run.'
+  # Rename first. Windows refuses to rename a folder with files in use, so a locked file is
+  # found here, while the source is still complete. The original is deleted only at the end.
+  $backup = $Src + '.moving-' + $PID
+  try {
+    Rename-Item -LiteralPath $Src -NewName (Split-Path -Leaf $backup) -ErrorAction Stop
+  } catch {
+    'SOURCE LOCKED: an app is using this folder. Nothing was deleted from the source.'
+    'The verified copy stays at ' + $Dst + '. Remove it before you run this again.'
     exit 2
   }
 
   New-Item -ItemType Junction -Path $Src -Target $Dst | Out-Null
   $j = Get-Item -LiteralPath $Src -Force -EA SilentlyContinue
-  if (-not $j -or -not (([int]$j.Attributes) -band [int][System.IO.FileAttributes]::ReparsePoint)) {
-    'ERROR: junction creation failed - data is safe at ' + $Dst; exit 3
+  $linked = $j -and (([int]$j.Attributes) -band [int][System.IO.FileAttributes]::ReparsePoint)
+  if (-not $linked) {
+    if (-not (Test-Path -LiteralPath $Src)) { Rename-Item -LiteralPath $backup -NewName (Split-Path -Leaf $Src) }
+    if (Test-Path -LiteralPath $backup) {
+      'ERROR: junction creation failed. The original is at ' + $backup
+    } else {
+      'ERROR: junction creation failed. The original folder was put back.'
+    }
+    exit 3
   }
   'junction   : ' + $j.LinkType + ' -> ' + (Get-LinkTarget $Src)
 
@@ -120,11 +131,15 @@ try {
     $probeOk = Test-Path -LiteralPath (Join-Path $Src $Probe)
     "probe      : $Probe = $probeOk"
     if (-not $probeOk) {
-      'WARNING: probe does not resolve through the junction'; exit 3
+      'WARNING: probe does not resolve through the junction. The original is kept at ' + $backup; exit 3
     }
   } elseif (-not (Test-Path -LiteralPath $Src)) {
-    'WARNING: junction path does not resolve'; exit 3
+    'WARNING: junction path does not resolve. The original is kept at ' + $backup; exit 3
   }
+  if ((Remove-FolderContent (Get-Item -LiteralPath $backup -Force)) -gt 0) {
+    'WARNING: moved, but some old files could not be deleted. Remove them later: ' + $backup; exit 4
+  }
+  Remove-Item -LiteralPath $backup -Force
   'exit ok'
 } finally {
   Remove-Item -LiteralPath $nullt -Recurse -Force -EA SilentlyContinue

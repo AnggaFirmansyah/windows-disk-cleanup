@@ -1,0 +1,62 @@
+{
+  "name": "reclaim_disk_space",
+  "description": "Preview or clean a list of folders on Windows and report the measured result. Use it after the user has seen the measured cleanup plan. Do not use it to find large folders (use scan-space.ps1), to uninstall programs, or to delete personal files. Always preview first. Set apply to true only after the user agrees to this exact list.",
+  "command": "powershell.exe -NoProfile -ExecutionPolicy Bypass -File scripts/reclaim.ps1 -ListFile <list_file> -Json [-Apply] [-KillProcess <name>]",
+  "input_schema": {
+    "type": "object",
+    "additionalProperties": false,
+    "required": ["list_file"],
+    "properties": {
+      "list_file": { "type": "string", "description": "Text file with one full folder path per line. Lines that start with # are ignored." },
+      "apply": { "type": "boolean", "default": false, "description": "false only previews. true deletes the contents of the listed folders." },
+      "kill_process": { "type": "string", "description": "App to close politely before cleaning, for example chrome. It is never forced to close." }
+    }
+  },
+  "output_schema": {
+    "type": "object",
+    "required": ["mode", "status", "error", "targets", "total_freed_mb", "drives"],
+    "properties": {
+      "mode": { "enum": ["preview", "apply"] },
+      "status": { "enum": ["ok", "partial", "invalid_input"] },
+      "error": {
+        "type": ["object", "null"],
+        "required": ["code", "message"],
+        "properties": {
+          "code": { "enum": ["LIST_NOT_FOUND", "NO_TARGETS"] },
+          "message": { "type": "string" }
+        }
+      },
+      "targets": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["path", "status", "code", "message", "retryable", "had_mb", "freed_mb", "left_mb"],
+          "properties": {
+            "path": { "type": "string" },
+            "status": { "enum": ["ok", "refused", "failed"] },
+            "code": { "enum": ["PREVIEW", "CLEANED", "INVALID_PATH", "PROTECTED_PATH", "LINK_PATH", "INSTALLER_ACTIVE", "NOT_FOUND", "SIZE_UNKNOWN", "FILES_LOCKED"] },
+            "message": { "type": "string" },
+            "retryable": { "type": "boolean" },
+            "had_mb": { "type": ["number", "null"] },
+            "freed_mb": { "type": ["number", "null"] },
+            "left_mb": { "type": ["number", "null"] }
+          }
+        }
+      },
+      "total_freed_mb": { "type": "number" },
+      "drives": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "required": ["drive", "free_before_gb", "free_after_gb", "delta_mb"],
+          "properties": {
+            "drive": { "type": "string" },
+            "free_before_gb": { "type": "number" },
+            "free_after_gb": { "type": "number" },
+            "delta_mb": { "type": "number" }
+          }
+        }
+      }
+    }
+  }
+}
